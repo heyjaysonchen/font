@@ -60,6 +60,21 @@ After Latin scale, scanline vertical-stem medians @ UPM 1000
 
 Pins: `calibration.regular.embolden = 10`, `calibration.bold.embolden = 20` in [`font.toml`](font.toml).
 
+### Progress-circle trial
+
+`[merge].progress_circle_diameter = 490` opts `○ ◎ ◉ ● ◐ ◑ ◒ ◓ ◔ ◕` into
+single-cell 500-unit advances and uniformly sizes their outlines to a maximum
+extent of about 490 units, leaving small side bearings. This matches Pi's one-column
+layout without X-squeezing the circles into ovals. Other families retain their
+existing placement rules. Circle centres sit at `0.475 × sxHeight` above the
+baseline, matching Menlo's circle-to-lowercase alignment rather than retaining
+the CJK donor's high vertical centre.
+
+This replaces the 880-unit/full-width document trial. These characters mix
+Unicode EAW=A and EAW=N; the setting targets terminals with narrow Ambiguous
+characters (Pi's default width calculation), not ambiguous-as-wide mode.
+The Linux CI fingerprint baseline must be regenerated before release.
+
 ### 3. No shear
 
 Unlike Radon (measured ~7.5° lean), Recursive Casual statics are upright —

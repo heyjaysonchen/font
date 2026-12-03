@@ -182,6 +182,10 @@ ENCLOSED_MARK_RANGES = (
     (0x2776, 0x2793),  # Dingbat circled digits ❶➀➊…
 )
 
+# Explicit progress indicators, not every geometric shape. Keep the whole
+# sequence at one size even though Unicode mixes EAW=A and EAW=N here.
+PROGRESS_CIRCLES = frozenset((0x25C9, 0x25CB, 0x25CE, 0x25CF, *range(0x25D0, 0x25D6)))
+
 
 @dataclass(frozen=True)
 class ProfileRules:
@@ -257,6 +261,8 @@ def cell_for_import(cp: int, spec: MergeSpec) -> tuple[int, bool]:
     full cell (CJK typography, and the project's default for EAW=A). Neutral
     ones (⓪ ➀) get exactly one terminal cell, so they scale uniformly.
     """
+    if spec.progress_circle_diameter is not None and cp in PROGRESS_CIRCLES:
+        return spec.en_adv, True
     if is_enclosed_mark(cp):
         if _eaw(cp) in ("N", "Na", "H"):
             return spec.en_adv, True
@@ -306,6 +312,7 @@ class MergeSpec:
     widen_wide_base_glyphs: bool
     drop_vertical_metrics: bool
     check_glyph_budget: bool
+    progress_circle_diameter: int | None = None
 
 
 def spec_from_manifest(
@@ -412,6 +419,7 @@ def spec_from_manifest(
         widen_wide_base_glyphs=merge.widen_wide_base_glyphs and rules.forces_cell_widths,
         drop_vertical_metrics=merge.drop_vertical_metrics,
         check_glyph_budget=merge.check_glyph_budget,
+        progress_circle_diameter=merge.progress_circle_diameter,
     )
 
 
@@ -701,6 +709,47 @@ def fit_advance(
     shift_glyph(glyph, glyf, shift)
     font["hmtx"].metrics[name] = (target, glyph.xMin)
     return compressed
+
+
+def fit_progress_circle(
+    font: TTFont, name: str, target: int, diameter: int
+) -> None:
+    """Uniformly size an indicator and align it optically with lowercase text.
+
+    Menlo's circle centre is 532/1120 (= 0.475) of its x-height above
+    the baseline. Use that relationship, not the CJK donor's high centre.
+    Decompose before replacing the top glyph so shared components stay intact.
+    """
+    glyph = font["glyf"][name]
+    glyph.recalcBounds(font["glyf"])
+    if glyph.numberOfContours == 0:
+        font["hmtx"].metrics[name] = (target, 0)
+        return
+    extent = max(glyph.xMax - glyph.xMin, glyph.yMax - glyph.yMin)
+    if extent <= 0:
+        return
+    scale = min(diameter, target) / extent
+    cx = (glyph.xMin + glyph.xMax) / 2
+    cy = (glyph.yMin + glyph.yMax) / 2
+    x_height = getattr(font["OS/2"], "sxHeight", 0)
+    if x_height <= 0:
+        x_name = (font.getBestCmap() or {}).get(ord("x"))
+        if x_name:
+            x_glyph = font["glyf"][x_name]
+            x_glyph.recalcBounds(font["glyf"])
+            x_height = x_glyph.yMax
+    centre_y = (x_height or target) * 0.475
+    glyph_set = font.getGlyphSet()
+    recording = DecomposingRecordingPen(glyph_set)
+    glyph_set[name].draw(recording)
+    pen = TTGlyphPen(None)
+    recording.replay(TransformPen(
+        pen, Transform(scale, 0, 0, scale, target / 2 - cx * scale, centre_y - cy * scale)
+    ))
+    glyph = pen.glyph()
+    font["glyf"][name] = glyph
+    glyph.recalcBounds(font["glyf"])
+    font["hmtx"].metrics[name] = (target, glyph.xMin)
 
 
 def widen_wide_base_glyphs(
@@ -1191,14 +1240,19 @@ def merge_pair(
 
     native = spec.placement == "native"
     for i, (cp, src_name) in enumerate(sorted(to_import.items())):
+        progress_circle = (
+            spec.progress_circle_diameter is not None and cp in PROGRESS_CIRCLES
+        )
         if by_cell:
             target, uniform = cell_for_import(cp, spec)
             dest_name = copy_glyph_deep(
-                cjk, latin, src_name, rename, prefix=spec.glyph_prefix, cell=target
+                cjk, latin, src_name, {} if progress_circle else rename,
+                prefix=spec.glyph_prefix, cell=target
             )
-            compressed += fit_advance(
-                latin, glyph_set, dest_name, target, uniform=uniform
-            )
+            if not progress_circle:
+                compressed += fit_advance(
+                    latin, glyph_set, dest_name, target, uniform=uniform
+                )
             wide += target == spec.cjk_adv
         elif native:
             # The donor drew this glyph for a cell it chose. `copy_glyph_deep`
@@ -1216,6 +1270,19 @@ def merge_pair(
             )
             set_cjk_metrics(latin, dest_name, spec.cjk_adv)
             wide += 1
+        if progress_circle:
+            # Always fork before sizing: two cmap entries may share this donor
+            # glyph but require different placement or sizing policies.
+            fork = f"progress.{cp:04X}"
+            while fork in latin["glyf"]:
+                fork += ".1"
+            ensure_glyph_slot(latin, fork)
+            latin["glyf"][fork] = copy.deepcopy(latin["glyf"][dest_name])
+            latin["hmtx"].metrics[fork] = latin["hmtx"].metrics[dest_name]
+            fit_progress_circle(
+                latin, fork, spec.en_adv, spec.progress_circle_diameter
+            )
+            dest_name = fork
         final_map[cp] = dest_name
         if i and i % 5000 == 0:
             print(f"    … {i}/{len(to_import)}")

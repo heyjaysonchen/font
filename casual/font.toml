@@ -91,6 +91,9 @@ latin = "none"
 cjk = "require-same-upm"
 import_policy = "east-asian-width"
 placement = "fit"
+# Single terminal cell (500 units), with round indicators and side bearings.
+# Matches Pi's one-column layout, including its default EAW=A handling.
+progress_circle_diameter = 490
 glyph_prefix = "wk."
 required_sample = "中文荷塘月色霞鹜楷编程注释"
 widen_wide_base_glyphs = true

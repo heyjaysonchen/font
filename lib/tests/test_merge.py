@@ -565,3 +565,78 @@ def test_neutral_circled_zero_scales_uniformly_into_the_half_cell(tmp_path, make
     assert width <= 500
     assert abs(height / width - 1.0) < 0.08, (width, height)
     font.close()
+
+
+def test_progress_circle_set_covers_all_pi_effort_icons():
+    assert {ord(ch) for ch in "○◎◔◕◉●"} <= merge.PROGRESS_CIRCLES
+
+
+@pytest.mark.parametrize("cp", sorted(merge.PROGRESS_CIRCLES))
+def test_progress_circles_opt_into_single_cell_without_changing_defaults(cp):
+    assert merge.cell_for_import(cp, _spec()) == (500, False)
+    assert merge.cell_for_import(
+        cp, _spec(progress_circle_diameter=490)
+    ) == (500, True)
+
+
+def test_casual_manifest_opts_into_490_progress_circles():
+    manifest = load_manifest(REPO / "casual" / "font.toml")
+    for weight in ("Regular", "Bold"):
+        assert merge.spec_from_manifest(
+            manifest, weight
+        ).progress_circle_diameter == 490
+
+
+@pytest.mark.parametrize("progress_cp", sorted(merge.PROGRESS_CIRCLES))
+@pytest.mark.parametrize("x_height", [0, 443])
+def test_progress_circles_are_uniform_single_cell_and_do_not_mutate_aliases(
+    tmp_path, make_font, progress_cp, x_height
+):
+    latin = make_font(
+        name="latin.ttf",
+        glyphs={
+            "A": (500, (50, 0, 450, 700)),
+            "x": (500, (50, 0, 450, 450)),
+        },
+        cmap={CP_A: "A", ord("x"): "x"},
+    )
+    with TTFont(latin) as font:
+        font["OS/2"].version = 2
+        font["OS/2"].sxHeight = x_height
+        font["OS/2"].sCapHeight = 700
+        font["OS/2"].usDefaultChar = 0
+        font["OS/2"].usBreakChar = 32
+        font["OS/2"].usMaxContext = 0
+        font.save(latin)
+    # Two progress codepoints and a non-progress symbol share an outline.
+    cjk = make_font(
+        name="cjk.ttf",
+        glyphs={"circle": (1000, (50, 50, 950, 960))},
+        cmap={0x25CB: "circle", progress_cp: "circle", 0x25A1: "circle"},
+    )
+    out = tmp_path / "out.ttf"
+    merge.merge_pair(
+        latin, cjk, out, "Regular",
+        _spec(import_policy="east-asian-width", placement="fit",
+              progress_circle_diameter=490),
+    )
+    with TTFont(out) as font:
+        cmap = font.getBestCmap()
+        points = {0x25CB, progress_cp, 0x25A1}
+        assert len({cmap[cp] for cp in points}) == len(points)
+        for cp in {0x25CB, progress_cp}:
+            name = cmap[cp]
+            glyph = font["glyf"][name]
+            width = glyph.xMax - glyph.xMin
+            height = glyph.yMax - glyph.yMin
+            assert font["hmtx"][name][0] == 500
+            assert max(width, height) == 490
+            assert abs(width / height - 900 / 910) < 0.003
+            assert abs((glyph.xMin + glyph.xMax) / 2 - 250) <= 1
+            assert 0 <= glyph.xMin < glyph.xMax <= 500
+            expected_centre = (x_height or 450) * 0.475
+            assert abs((glyph.yMin + glyph.yMax) / 2 - expected_centre) <= 1
+        other = font["glyf"][cmap[0x25A1]]
+        assert font["hmtx"][cmap[0x25A1]][0] == 500
+        assert other.xMax - other.xMin == 500
+        assert other.yMax - other.yMin == 910

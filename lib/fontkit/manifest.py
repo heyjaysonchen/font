@@ -260,6 +260,8 @@ class Merge(StrictModel):
     widen_wide_base_glyphs: bool = False
     drop_vertical_metrics: bool = False
     check_glyph_budget: bool = False
+    # Opt-in single-cell progress circles; diameter is measured in grid units.
+    progress_circle_diameter: int | None = Field(default=None, gt=0)
 
     # `[merge.text]` — the coding profile is the base and has no override.
     text: MergeOverride | None = None
