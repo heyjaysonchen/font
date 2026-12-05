@@ -571,6 +571,10 @@ def test_progress_circle_set_covers_all_pi_effort_icons():
     assert {ord(ch) for ch in "○◎◔◕◉●"} <= merge.PROGRESS_CIRCLES
 
 
+def test_progress_circle_set_includes_large_circle():
+    assert ord("◯") in merge.PROGRESS_CIRCLES
+
+
 @pytest.mark.parametrize("cp", sorted(merge.PROGRESS_CIRCLES))
 def test_progress_circles_opt_into_single_cell_without_changing_defaults(cp):
     assert merge.cell_for_import(cp, _spec()) == (500, False)

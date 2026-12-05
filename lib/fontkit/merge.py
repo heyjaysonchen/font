@@ -184,7 +184,9 @@ ENCLOSED_MARK_RANGES = (
 
 # Explicit progress indicators, not every geometric shape. Keep the whole
 # sequence at one size even though Unicode mixes EAW=A and EAW=N here.
-PROGRESS_CIRCLES = frozenset((0x25C9, 0x25CB, 0x25CE, 0x25CF, *range(0x25D0, 0x25D6)))
+PROGRESS_CIRCLES = frozenset(
+    (0x25C9, 0x25CB, 0x25CE, 0x25CF, *range(0x25D0, 0x25D6), 0x25EF)
+)
 
 
 @dataclass(frozen=True)

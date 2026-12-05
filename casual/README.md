@@ -62,7 +62,7 @@ Pins: `calibration.regular.embolden = 10`, `calibration.bold.embolden = 20` in [
 
 ### Progress-circle trial
 
-`[merge].progress_circle_diameter = 490` opts `○ ◎ ◉ ● ◐ ◑ ◒ ◓ ◔ ◕` into
+`[merge].progress_circle_diameter = 490` opts `○ ◎ ◉ ● ◐ ◑ ◒ ◓ ◔ ◕ ◯` into
 single-cell 500-unit advances and uniformly sizes their outlines to a maximum
 extent of about 490 units, leaving small side bearings. This matches Pi's one-column
 layout without X-squeezing the circles into ovals. Other families retain their
